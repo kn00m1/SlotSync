@@ -4,6 +4,7 @@ import { handleAvailabilityCallback } from "./commands/availability";
 import { handleEventTypeCallback } from "./commands/eventtype";
 import { handleSettingsCallback } from "./commands/settings";
 import { handleBookingsCallback } from "./commands/bookings";
+import { handleCalendarCallback } from "./commands/calendar";
 
 export async function routeCallback(
   ctx: Context,
@@ -24,6 +25,9 @@ export async function routeCallback(
       break;
     case "bookings":
       await handleBookingsCallback(ctx, env, data);
+      break;
+    case "calendar":
+      await handleCalendarCallback(ctx, env, data);
       break;
     default:
       await ctx.answerCallbackQuery("Unknown action");

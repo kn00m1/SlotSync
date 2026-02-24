@@ -345,3 +345,26 @@ export async function cancelBooking(
     .bind(bookingId)
     .run();
 }
+
+export async function getUsersWithGoogleTokens(
+  db: D1Database
+): Promise<User[]> {
+  const result = await db
+    .prepare("SELECT * FROM users WHERE google_tokens IS NOT NULL")
+    .all<User>();
+  return result.results;
+}
+
+export async function updateBookingGoogleEvent(
+  db: D1Database,
+  bookingId: number,
+  googleEventId: string,
+  googleMeetUrl?: string
+): Promise<void> {
+  await db
+    .prepare(
+      "UPDATE bookings SET google_event_id = ?, google_meet_url = ? WHERE id = ?"
+    )
+    .bind(googleEventId, googleMeetUrl ?? null, bookingId)
+    .run();
+}

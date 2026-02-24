@@ -2,11 +2,13 @@ import { Hono } from "hono";
 import type { Env } from "../index";
 import {
   getEventTypeById,
-  getUserByUsername,
   atomicCreateBooking,
+  updateBookingGoogleEvent,
 } from "../db/queries";
+import type { User } from "../db/queries";
 import { localTimeToUTC } from "../lib/time";
 import { notifyNewBooking } from "../services/notifications";
+import { GoogleCalendarService } from "../services/calendar";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -71,20 +73,43 @@ app.post("/api/book", async (c) => {
   const user = await c.env.DB
     .prepare("SELECT * FROM users WHERE id = ?")
     .bind(eventType.user_id)
-    .first();
+    .first<User>();
 
   if (user) {
     try {
-      await notifyNewBooking(c.env.BOT_TOKEN, user as any, eventType, booking);
+      await notifyNewBooking(c.env.BOT_TOKEN, user, eventType, booking);
     } catch {
       // Notification failure shouldn't block booking
+    }
+
+    // Create Google Calendar event if user has tokens (fire and forget)
+    if (user.google_tokens) {
+      try {
+        const calService = await GoogleCalendarService.fromUser(user, c.env);
+        const result = await calService.createEvent({
+          summary: `${eventType.name} — ${booking.customer_name}`,
+          description: `Booked by ${booking.customer_name} (${booking.customer_email})${
+            booking.notes ? `\n\nNotes: ${booking.notes}` : ""
+          }`,
+          startTime: booking.start_time,
+          endTime: booking.end_time,
+          attendeeEmail: booking.customer_email,
+          googleMeet: eventType.google_meet === 1,
+        });
+        await updateBookingGoogleEvent(
+          c.env.DB,
+          booking.id,
+          result.eventId,
+          result.meetUrl
+        );
+      } catch {
+        // Google Calendar failure shouldn't block booking confirmation
+      }
     }
   }
 
   // Redirect to confirmation page
-  const ownerUsername = user
-    ? (user as any).username
-    : "";
+  const ownerUsername = user ? user.username : "";
   return c.redirect(`/${ownerUsername}/confirmed/${booking.id}`);
 });
 

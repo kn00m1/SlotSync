@@ -39,3 +39,32 @@ export async function decrypt(encrypted: string, secret: string): Promise<string
   );
   return new TextDecoder().decode(decrypted);
 }
+
+// HMAC-SHA256 for OAuth state signing
+
+export async function hmacSign(data: string, secret: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(data)
+  );
+  return [...new Uint8Array(sig)]
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+export async function hmacVerify(
+  data: string,
+  signature: string,
+  secret: string
+): Promise<boolean> {
+  const expected = await hmacSign(data, secret);
+  return expected === signature;
+}
